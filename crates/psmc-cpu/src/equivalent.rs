@@ -13,6 +13,8 @@ use std::{collections::HashMap, io, sync::OnceLock};
 
 pub struct EquivalentBackend {
     workspace: Workspace,
+    /// Two records at a time, with AVX-512.
+    pairs: bool,
     pub record_pool: Option<std::sync::Arc<crate::record_pool::RecordPool>>,
     frozen: Option<(Model, Vec<Vec<u8>>)>,
     dense_fallback: OnceLock<Counts>,
@@ -45,6 +47,7 @@ impl EquivalentBackend {
             eligible: false,
             #[cfg(debug_assertions)]
             factor_params: Vec::new(),
+            pairs: mode == SimdMode::Auto && states >= 4 && pairs_available(),
             workspace: Workspace::with_simd(states, mode)?,
             record_pool: None,
             frozen: None,
@@ -71,7 +74,48 @@ impl EquivalentBackend {
         !self.eligible
     }
     pub fn simd_kernel(&self) -> &'static str {
-        self.workspace.simd_kernel()
+        if self.pairs {
+            "avx512-pairs"
+        } else {
+            self.workspace.simd_kernel()
+        }
+    }
+}
+
+fn pairs_available() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return crate::pairs::available();
+    #[cfg(not(target_arch = "x86_64"))]
+    false
+}
+
+/// One record, or two that the kernel for pairs takes together.
+fn evaluate_group(
+    model: &Model,
+    records: &[Vec<u8>],
+    factors: &StructuredModel,
+    avx: bool,
+) -> Vec<Cached> {
+    #[cfg(target_arch = "x86_64")]
+    if let [first, second] = records {
+        return crate::pairs::evaluate(model, [first, second], factors)
+            .map(Cached::from)
+            .into();
+    }
+    records
+        .iter()
+        .map(|record| crate::linear::evaluate(model, record, factors, avx, false).into())
+        .collect()
+}
+
+impl From<crate::linear::Result> for Cached {
+    fn from(r: crate::linear::Result) -> Self {
+        Self {
+            counts: r.counts,
+            likelihood: r.likelihood,
+            backward_check: r.backward_check,
+            margins: r.margins,
+        }
     }
 }
 
@@ -111,38 +155,41 @@ impl ExpectationBackend for EquivalentBackend {
             }
         }
         let mut parallel = HashMap::<usize, Cached>::new();
-        if let Some(pool) = &self.record_pool {
-            if pool.has_helpers() && linear && sequences.len() > 1 {
-                let mut seen = std::collections::HashSet::<&[u8]>::new();
-                let indices: Vec<_> = sequences
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, s)| {
-                        (!cache_enabled || seen.insert(&s.observations)).then_some(i)
-                    })
-                    .collect();
-                let records = indices
-                    .iter()
-                    .map(|&i| sequences[i].observations.clone())
-                    .collect();
-                let frozen = current.clone();
-                let settings = self.settings.clone();
-                let avx = self.workspace.avx.is_some();
-                let results = pool.map(records, move |obs| {
-                    let mut m = frozen.clone();
-                    let mut factors = StructuredModel::new(m.n);
-                    factors.update(&mut m, &settings);
-                    factors.materialize(&mut m);
-                    let r = crate::linear::evaluate(&m, &obs, &factors, avx, false);
-                    Cached {
-                        counts: r.counts,
-                        margins: r.margins,
-                        likelihood: r.likelihood,
-                        backward_check: r.backward_check,
-                    }
-                });
-                parallel.extend(indices.into_iter().zip(results));
+        let pool = self.record_pool.as_ref().filter(|p| p.has_helpers());
+        if (self.pairs || pool.is_some()) && linear && sequences.len() > 1 {
+            let mut seen = std::collections::HashSet::<&[u8]>::new();
+            let mut indices: Vec<_> = sequences
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| (!cache_enabled || seen.insert(&s.observations)).then_some(i))
+                .collect();
+            let together = 1 + usize::from(self.pairs);
+            if self.pairs {
+                // Records of like length go together; the sums below are in the records' own order.
+                indices.sort_by_key(|&i| std::cmp::Reverse(sequences[i].observations.len()));
             }
+            let groups: Vec<Vec<Vec<u8>>> = indices
+                .chunks(together)
+                .map(|group| {
+                    let records = group.iter().map(|&i| sequences[i].observations.clone());
+                    records.collect()
+                })
+                .collect();
+            let frozen = current.clone();
+            let settings = self.settings.clone();
+            let avx = self.workspace.avx.is_some();
+            let work = move |records: Vec<Vec<u8>>| {
+                let mut m = frozen.clone();
+                let mut factors = StructuredModel::new(m.n);
+                factors.update(&mut m, &settings);
+                factors.materialize(&mut m);
+                evaluate_group(&m, &records, &factors, avx)
+            };
+            let results = match pool {
+                Some(pool) => pool.map(groups, work),
+                None => groups.into_iter().map(work).collect(),
+            };
+            parallel.extend(indices.into_iter().zip(results.into_iter().flatten()));
         }
         let mut cache = HashMap::<&[u8], Cached>::new();
         let prepared = (!linear).then(|| self.workspace.prepare(&current));
@@ -163,19 +210,14 @@ impl ExpectationBackend for EquivalentBackend {
             let result = if let Some(result) = parallel.remove(&index) {
                 result
             } else if linear {
-                let r = crate::linear::evaluate(
+                crate::linear::evaluate(
                     &current,
                     observations,
                     &self.factors,
                     self.workspace.avx.is_some(),
                     false,
-                );
-                Cached {
-                    counts: r.counts,
-                    margins: r.margins,
-                    likelihood: r.likelihood,
-                    backward_check: r.backward_check,
-                }
+                )
+                .into()
             } else {
                 let prepared = prepared.as_ref().unwrap();
                 let (messages, counts) = if self.eligible {
