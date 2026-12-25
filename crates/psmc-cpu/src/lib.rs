@@ -39,6 +39,8 @@ use psmc_core::{
 mod linear;
 #[cfg(test)]
 mod lockstep;
+#[cfg(target_arch = "x86_64")]
+mod pairs;
 pub mod record_pool;
 mod simd;
 pub use simd::{SimdMode, avx_available};

@@ -65,10 +65,10 @@ impl RecordPool {
         }
         self.helpers.fetch_sub(1, Ordering::Release);
     }
-    pub(crate) fn map<T: Send + 'static, F: Fn(Vec<u8>) -> T + Send + Sync + 'static>(
+    pub(crate) fn map<R: Send + 'static, T: Send + 'static>(
         &self,
-        records: Vec<Vec<u8>>,
-        evaluate: F,
+        records: Vec<R>,
+        evaluate: impl Fn(R) -> T + Send + Sync + 'static,
     ) -> Vec<T> {
         let evaluate = Arc::new(evaluate);
         let slots: Vec<_> = records
