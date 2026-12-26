@@ -30,7 +30,7 @@ lets idle fit workers help records while retaining input-order reductions;
 | `-d -D -s -C` | Posterior segments, full posterior, scales and transition cap |
 | `-T` | Legacy divergence parameter, subject to supplied-file checks |
 | `--backend cpu\|dense` | Optimized CPU (default) or retained scalar oracle |
-| `--simd auto\|off\|avx` | Runtime AVX dispatch, generic path or require AVX |
+| `--simd auto\|off\|avx` | Runtime AVX or AVX-512 dispatch, generic path, or the AVX kernel only |
 | `--cache on\|off` | Repeated-record cache within one exact parameter snapshot |
 | `--stats FILE` | Single-fit counters and instrumented E/M timers |
 | `--snapshot FILE` | Large test-only messages, counts and optimizer traces |

@@ -22,9 +22,9 @@ Download the Linux **x86-64** or **ARM64** archive and its `.sha256` file from
 [Releases](https://github.com/DylanCosto/psmc-rs/releases). Verify and extract it:
 
 ```sh
-sha256sum -c psmc-rs-0.8.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf psmc-rs-0.8.0-x86_64-unknown-linux-gnu.tar.gz
-cd psmc-rs-0.8.0-x86_64-unknown-linux-gnu
+sha256sum -c psmc-rs-0.8.1-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf psmc-rs-0.8.1-x86_64-unknown-linux-gnu.tar.gz
+cd psmc-rs-0.8.1-x86_64-unknown-linux-gnu
 ./psmc-rs --version
 ./psmc-rs --record-workers 2 --memory-mib 256 --seed 42 -N 5 \
   -o example.psmc examples/synthetic.psmcfa

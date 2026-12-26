@@ -69,3 +69,20 @@ QU values cannot be compared across E-steps. Strict QD remains unchanged. Remova
 of the constant can change floating-point optimizer ties and is included in the
 full-fit gate. Invalid factors never get clipped: valid literal fallback models
 must use complete counts reconstructed lazily from the frozen E-step posterior.
+
+## Two records in one AVX-512 vector (0.8.1)
+
+The scans above are chains of additions: each step waits for its own last sum, so one
+record leaves most of the arithmetic units idle. `crates/psmc-cpu/src/pairs.rs` puts
+two records of like length in one 512-bit vector, lanes 0-3 holding the four state
+segments of one record and lanes 4-7 those of the other.
+
+No lane ever takes a value from the other record. Every lane does the operations of
+the kernel for one record, in the same order and without fused multiply-add, so each
+sum, margin and count has the same bits. The counts of the two records are kept apart
+and added to the total in the existing record order.
+
+When the shorter record ends, its lanes go on with missing sites. What they give after
+its last site is discarded, and its backward pass starts from its own last site.
+Messages are kept for 64 sites at a time instead of 256. That changes which sites are
+computed again, not any value.
