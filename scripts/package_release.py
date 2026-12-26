@@ -116,7 +116,7 @@ def main():
                  'docs/methods-note.md', 'docs/external-pilot.md', 'docs/container.md',
                  'docs/publication-provenance.md', 'docs/publication-history-map.json',
                  'docs/adoption-qualification-report.md', 'docs/stable-model-report.md',
-                 'docs/release-0.7.0.md', 'docs/release-0.8.0.md',
+                 'docs/release-0.7.0.md', 'docs/release-0.8.0.md', 'docs/release-0.8.1.md',
                  'docs/assets/hg001-benchmark.png', 'docs/assets/hg001-benchmark.svg',
                  'docs/assets/hg001-benchmark-data.json', 'containers/Dockerfile',
                  'scripts/plot_curve.py', 'reference/LICENSE.psmc.txt',

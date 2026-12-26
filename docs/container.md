@@ -6,10 +6,10 @@ whose architecture matches your Docker host. Use a clean directory containing th
 archive contents, not a directory containing genomic inputs.
 
 ```sh
-# Run from the extracted psmc-rs-0.8.0-TARGET directory.
+# Run from the extracted psmc-rs-0.8.1-TARGET directory.
 sha256sum -c SHA256SUMS
-docker build -f containers/Dockerfile -t psmc-rs:0.8.0 .
-docker run --rm --network none psmc-rs:0.8.0 --version
+docker build -f containers/Dockerfile -t psmc-rs:0.8.1 .
+docker run --rm --network none psmc-rs:0.8.1 --version
 ```
 
 The recipe pins a Debian base-image digest and installs its zlib runtime. Apt
@@ -23,7 +23,7 @@ To fit local files, run with your own user ID so output files remain writable:
 ```sh
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   --mount "type=bind,src=$PWD,dst=/data" --workdir /data \
-  psmc-rs:0.8.0 --memory-mib 4096 --record-workers 4 \
+  psmc-rs:0.8.1 --memory-mib 4096 --record-workers 4 \
   -p '4+25*2+4+6' -N 30 -t 15 -r 5 -I 0 -o result.psmc input.psmcfa
 ```
 
